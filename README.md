@@ -1,6 +1,19 @@
-# Shimify
+<table>
+  <tr>
+    <td valign="middle">
+      <img src="docs/assets/shimify-avatar.png" width="75" alt="shimify mark" />
+    </td>
+    <td valign="middle">
+      <h1>shimify</h1>
+      <a href="#verification"><img src="https://img.shields.io/badge/CI%20%F0%9F%8D%91-manual-lightgrey" alt="CI 🍑: manual" /></a>
+      <a href="https://pypi.org/project/shimify/"><img src="https://img.shields.io/pypi/v/shimify" alt="PyPI version" /></a>
+      <a href="#quickstart"><img src="https://img.shields.io/badge/Python-3.14%2B-blue" alt="Python 3.14+" /></a>
+    </td>
+  </tr>
+</table>
 
-Shimify is a source-level Python dependency reducer. It aims to explain what an
+
+shimify is a source-level Python dependency reducer. It aims to explain what an
 application imports and produce an auditable source directory containing the
 implementation needed by its supported import graph.
 
@@ -11,29 +24,35 @@ remain available. Native slicing and automatic resource discovery remain later w
 
 Requires Python 3.14 or newer. There are no runtime dependencies.
 
-The `0.3.0` release is experimental and uses the MIT license:
+## Quickstart
+
+The current release is experimental and uses the MIT license:
 
 ```sh
-python -m pip install shimify==0.3.0
+python -m pip install shimify
 shimify --help
 ```
+
+In a compatible [evok](https://github.com/wispsy/evok) project, run
+`ev add shimify` followed by `ev install`.
 
 See [release notes](docs/release-0.3.0.md) for supported behavior and limitations.
 For development and the acceptance pilot, use a checkout:
 
 ```sh
-uv sync --locked
-uv run shimify --help
-uv run shimify --version
-uv run shimify explain path/to/app.py
-uv run shimify explain path/to/app.py --json --search-path path/to/src
-uv run shimify modules path/to/app.py --output path/outside/source/roots
-uv run shimify symbols examples/checksums.py:checksum --json
-uv run shimify extract examples/checksums.py:checksum --output build/checksum
-uv run shimify runtime examples/version_info.py --json
+python -m pip install --require-hashes --only-binary=:all: -r .ci/bootstrap.txt
+python -m pip install --no-build-isolation --no-deps .
+shimify --help
+shimify --version
+shimify explain path/to/app.py
+shimify explain path/to/app.py --json --search-path path/to/src
+shimify modules path/to/app.py --output path/outside/source/roots
+shimify symbols examples/checksums.py:checksum --json
+shimify extract examples/checksums.py:checksum --output build/checksum
+shimify runtime examples/version_info.py --json
 python -I -S path/outside/source/roots/run.py
-uv run python -m unittest discover -s tests -v
-uv build
+python -m unittest discover -s tests -v
+ev build --backend declared --dist dist .
 ```
 
 See [the forward implementation plan](IMPLEMENTATION_PLAN03.md) for smaller
@@ -41,8 +60,11 @@ application-specific bundles and the coordinated compiler/interpreter roadmap.
 [The 0.2 plan](IMPLEMENTATION_PLAN02.md) retains the released extraction contract. The [GitHub Project](https://github.com/orgs/wispsy/projects/5)
 and its linked issues track scope, acceptance criteria, and current work.
 
-Published GitHub releases use tags such as `v0.1.0`; the tag must match package
-metadata before the `pypi` environment can upload the tested distributions.
+## Verification
+
+Hosted CI 🍑 is manual. Run the GitHub Actions workflow or start and play the
+manual GitLab branch job. Release qualification accepts a version tag matching
+package metadata; publishing is a separate opt-in to the release run.
 
 `explain` reads sources without importing the target application or its packages.
 It includes all static imports, even those in conditional branches. JSON output
@@ -80,8 +102,8 @@ it into an explicit build-only directory, explain the example, and bundle it:
 
 ```sh
 uv pip install --python 3.14 --target build/pilot --no-deps --only-binary :all: --require-hashes -r tests/pilot-requirements.txt
-uv run shimify explain examples/version_info.py --search-path build/pilot
-uv run shimify modules examples/version_info.py --search-path build/pilot --output build/version-info
+shimify explain examples/version_info.py --search-path build/pilot
+shimify modules examples/version_info.py --search-path build/pilot --output build/version-info
 python -I -S build/version-info/run.py 1.0rc1 1.0 invalid
 ```
 
@@ -94,9 +116,9 @@ function-level reduction or total artifact size.
 Run its differential acceptance test locally with:
 
 ```sh
-SHIMIFY_PILOT_PATH=build/pilot uv run python -m unittest discover -s tests -v
-uv build
-uv run python scripts/check_wheel.py
+SHIMIFY_PILOT_PATH=build/pilot python -m unittest discover -s tests -v
+ev build --backend declared --dist dist .
+python scripts/check_wheel.py
 ```
 
 On PowerShell, set `$env:SHIMIFY_PILOT_PATH = "build/pilot"` before running tests.

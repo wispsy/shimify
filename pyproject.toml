@@ -2,7 +2,8 @@
 name = "shimify"
 version = "0.3.0"
 description = "Auditable Python dependency analysis and portable source bundles"
-readme = "README.md"
+readme = "README-pypi.md"
+keywords = ["dependency-analysis", "python", "source-analysis", "bundling", "static-analysis"]
 authors = [
     { name = "ellainng", email = "299958882+ellainng@users.noreply.github.com" }
 ]
@@ -26,5 +27,5 @@ Repository = "https://github.com/wispsy/shimify"
 Issues = "https://github.com/wispsy/shimify/issues"
 
 [build-system]
-requires = ["uv_build>=0.12.19,<0.13.0"]
-build-backend = "uv_build"
+requires = ["evok-build==0.1.1"]
+build-backend = "evok_build.backend"
