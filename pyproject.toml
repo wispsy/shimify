@@ -27,5 +27,5 @@ Repository = "https://github.com/wispsy/shimify"
 Issues = "https://github.com/wispsy/shimify/issues"
 
 [build-system]
-requires = ["evok-build==0.1.1"]
+requires = ["evok-build==0.2.0"]
 build-backend = "evok_build.backend"
