@@ -1,13 +1,13 @@
 <table>
   <tr>
     <td valign="middle">
-      <img src="docs/assets/shimify-avatar.png" width="75" alt="shimify mark" />
+      <img src="https://raw.githubusercontent.com/wispsy/shimify/main/docs/assets/shimify-avatar.png" width="75" alt="shimify mark" />
     </td>
     <td valign="middle">
       <h1>shimify</h1>
-      <a href="#verification"><img src="https://img.shields.io/badge/CI%20%F0%9F%8D%91-manual-lightgrey" alt="CI 🍑: manual" /></a>
-      <a href="https://pypi.org/project/shimify/"><img src="https://img.shields.io/pypi/v/shimify" alt="PyPI version" /></a>
-      <a href="#quickstart"><img src="https://img.shields.io/badge/Python-3.14%2B-blue" alt="Python 3.14+" /></a>
+      <a href="https://github.com/wispsy/shimify/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI%20%F0%9F%8D%91-private-blue" alt="CI 🍑 | private" /></a>
+      <a href="https://pypi.org/project/shimify/"><img src="https://img.shields.io/pypi/v/shimify" alt="pypi | version" /></a>
+      <a href="#quickstart"><img src="https://img.shields.io/badge/python-3.14%2B-blue" alt="python | 3.14+" /></a>
     </td>
   </tr>
 </table>
@@ -36,7 +36,7 @@ shimify --help
 In a compatible [evok](https://github.com/wispsy/evok) project, run
 `ev add shimify` followed by `ev install`.
 
-See [release notes](docs/release-0.3.0.md) for supported behavior and limitations.
+See [release notes](https://github.com/wispsy/shimify/blob/main/docs/release-0.3.0.md) for supported behavior and limitations.
 For development and the acceptance pilot, use a checkout:
 
 ```sh
@@ -126,10 +126,10 @@ Without this explicit fixture path, the real-package test is skipped; synthetic
 tests remain available offline. CI always installs the hashed fixture and runs
 the complete suite and isolated wheel smoke test on Linux, macOS, and Windows.
 
-Development [source measurements](docs/source-measurements.md) compare the
+Development [source measurements](https://github.com/wispsy/shimify/blob/main/docs/source-measurements.md) compare the
 text_metrics callable and pinned packaging pilot with complete artifact overhead,
 cold/warm execution and separately measured memory.
 
-The opt-in [class extraction profile](docs/class-extraction.md) keeps whole plain
+The opt-in [class extraction profile](https://github.com/wispsy/shimify/blob/main/docs/class-extraction.md) keeps whole plain
 class units and approved builtin method descriptors. Custom inheritance and
 method elimination remain separately gated.
