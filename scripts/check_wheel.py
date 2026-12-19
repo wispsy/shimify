@@ -31,7 +31,7 @@ with zipfile.ZipFile(wheels[0]) as archive:
 sdists = list(directory.glob("shimify-*.tar.gz"))
 assert len(sdists) == 1
 with tarfile.open(sdists[0]) as archive:
-    expected_source = {f"shimify-{version}/{name}" for name in ["pyproject.toml", "README-pypi.md", "LICENSE", "PKG-INFO"]}
+    expected_source = {f"shimify-{version}/{name}" for name in ["pyproject.toml", "README.md", "LICENSE", "PKG-INFO"]}
     expected_source |= {f"shimify-{version}/src/{name}" for name in modules}
     assert {item.name for item in archive.getmembers() if item.isfile()} == expected_source, "Unexpected source distribution files"
 

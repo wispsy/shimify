@@ -1,8 +1,8 @@
 [project]
 name = "shimify"
-version = "0.3.0"
+version = "0.3.1"
 description = "Auditable Python dependency analysis and portable source bundles"
-readme = "README-pypi.md"
+readme = "README.md"
 keywords = ["dependency-analysis", "python", "source-analysis", "bundling", "static-analysis"]
 authors = [
     { name = "ellainng", email = "299958882+ellainng@users.noreply.github.com" }
