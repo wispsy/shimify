@@ -1,6 +1,6 @@
 """Resolve ordinary filesystem imports without invoking application loaders."""
 
-from importlib.machinery import EXTENSION_SUFFIXES
+from importlib.machinery import EXTENSION_SUFFIXES, FrozenImporter
 from pathlib import Path
 import sys
 import sysconfig
@@ -47,6 +47,12 @@ class Resolver:
                 base = root.joinpath(*parts)
                 if self._at(base, name, root) is not None:
                     return Module(name, "stdlib")
+            # Some CPython builds expose this name solely through the alias
+            # registered by collections.__init__. FrozenImporter knows the
+            # implementation name, while neither finder sees the alias itself.
+            if (name == "collections.abc" and sys.implementation.name == "cpython"
+                    and FrozenImporter.find_spec("_collections_abc") is not None):
+                return Module(name, "stdlib")
             # A winning stdlib parent cannot get a child from a later installed
             # package with the same top-level name.
             return Module(name, "missing")

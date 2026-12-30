@@ -1,4 +1,4 @@
-"""Literal text-resource and version-query contracts for an explicit bundle profile."""
+"""Explicit text, pinned binary resource and version-query contracts."""
 
 import ast
 from dataclasses import dataclass
@@ -13,45 +13,106 @@ def distribution_key(name):
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
+def validate_resource(package, path, suffix):
+    if not isinstance(package, str) or not all(part.isidentifier() for part in package.split('.')):
+        raise ValueError('Resource package must be an ordinary qualified module name.')
+    message = f'Resource path must be a normalized relative {suffix} path.'
+    if not isinstance(path, str):
+        raise ValueError(message)
+    relative = PurePosixPath(path)
+    if (not relative.parts or relative.is_absolute() or '..' in relative.parts or str(relative) != path
+            or relative.suffix != suffix
+            or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part) or part.endswith('.') for part in relative.parts)):
+        raise ValueError(message)
+
+
 @dataclass(frozen=True, order=True)
 class TextResource:
     package: str
     path: str
 
     def __post_init__(self):
-        if not isinstance(self.package, str) or not all(part.isidentifier() for part in self.package.split('.')):
-            raise ValueError('Resource package must be an ordinary qualified module name.')
-        if not isinstance(self.path, str):
-            raise ValueError('Resource path must be a normalized relative .txt path.')
-        path = PurePosixPath(self.path)
-        if (not path.parts or path.is_absolute() or '..' in path.parts or str(path) != self.path
-                or '\\' in self.path or path.suffix != '.txt'
-                or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part) or part.endswith('.') for part in path.parts)):
-            raise ValueError('Resource path must be a normalized relative .txt path.')
+        validate_resource(self.package, self.path, '.txt')
+
+
+@dataclass(frozen=True, order=True)
+class BinaryResource:
+    package: str
+    path: str
+    sha256: str
+
+    def __post_init__(self):
+        validate_resource(self.package, self.path, '.js')
+        if not isinstance(self.sha256, str) or not re.fullmatch(r'[0-9a-f]{64}', self.sha256):
+            raise ValueError('Binary resources require a lowercase SHA-256 digest.')
 
 
 @dataclass(frozen=True)
 class ResourcePolicy:
     resources: tuple[TextResource, ...] = ()
     versions: tuple[str, ...] = ()
+    binary_resources: tuple[BinaryResource, ...] = ()
 
     def __post_init__(self):
         if not isinstance(self.resources, tuple) or any(not isinstance(item, TextResource) for item in self.resources):
             raise ValueError('resources must be a tuple of TextResource records')
+        if not isinstance(self.binary_resources, tuple) or any(not isinstance(item, BinaryResource) for item in self.binary_resources):
+            raise ValueError('binary_resources must be a tuple of BinaryResource records')
         if not isinstance(self.versions, tuple) or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}', name) for name in self.versions):
             raise ValueError('versions must be a tuple of explicit distribution names')
-        if len(self.resources) > 32 or len({(item.package.casefold(), item.path.casefold()) for item in self.resources}) != len(self.resources):
-            raise ValueError('Declare at most 32 unique text resources.')
+        declared = self.resources + self.binary_resources
+        if len(declared) > 32 or len({(item.package.casefold(), item.path.casefold()) for item in declared}) != len(declared):
+            raise ValueError('Declare at most 32 unique resources.')
         if len(self.versions) > 16 or len({distribution_key(name) for name in self.versions}) != len(self.versions):
             raise ValueError('Declare at most 16 unique distribution versions.')
-        if not self.resources and not self.versions:
+        if not declared and not self.versions:
             raise ValueError('Declare at least one resource or distribution version.')
         object.__setattr__(self, 'resources', tuple(sorted(self.resources)))
         object.__setattr__(self, 'versions', tuple(sorted(self.versions)))
+        object.__setattr__(self, 'binary_resources', tuple(sorted(self.binary_resources)))
 
     def to_dict(self):
-        return {'version': 1, 'resources': [{'package': item.package, 'path': item.path} for item in self.resources],
-                'distribution_versions': list(self.versions)}
+        result = {'version': 1, 'resources': [{'package': item.package, 'path': item.path} for item in self.resources],
+                  'distribution_versions': list(self.versions)}
+        if self.binary_resources:
+            result['version'] = 2
+            result['binary_resources'] = [
+                {'package': item.package, 'path': item.path, 'sha256': item.sha256} for item in self.binary_resources
+            ]
+        return result
+
+    def _binary_read(self, node, qualified, literal):
+        # The only computed path form is a single dictionary comprehension over
+        # a literal tuple. Both the key and the final path component use its
+        # local iteration variable with no intervening expression or callback.
+        if not isinstance(node.key, ast.Name) or len(node.generators) != 1:
+            return None
+        loop, = node.generators
+        if (loop.is_async or loop.ifs or not isinstance(loop.target, ast.Name)
+                or loop.target.id != node.key.id or not isinstance(loop.iter, ast.Tuple)
+                or not 1 <= len(loop.iter.elts) <= 32):
+            return None
+        read = node.value
+        if (not isinstance(read, ast.Call) or not isinstance(read.func, ast.Attribute)
+                or read.func.attr != 'read_bytes' or read.args or read.keywords):
+            return None
+        joined = read.func.value
+        if (not isinstance(joined, ast.Call) or not isinstance(joined.func, ast.Attribute)
+                or joined.func.attr != 'joinpath' or len(joined.args) != 2 or joined.keywords
+                or not isinstance(joined.args[1], ast.Name) or joined.args[1].id != loop.target.id):
+            return None
+        anchor = joined.func.value
+        if (not isinstance(anchor, ast.Call) or qualified(anchor.func) != 'importlib.resources.files'
+                or len(anchor.args) != 1 or anchor.keywords):
+            return None
+        package, directory = literal(anchor.args[0]), literal(joined.args[0])
+        filenames = [literal(item) for item in loop.iter.elts]
+        if not package or not directory or not all(name and '/' not in name for name in filenames):
+            return None
+        grants = {(item.package, item.path) for item in self.binary_resources}
+        if all((package, f'{directory}/{name}') in grants for name in filenames):
+            return anchor
+        return None
 
     def authorize(self, tree, module, aliases, qualify):
         allowed, references, diagnostics = set(), set(), []
@@ -61,6 +122,11 @@ class ResourcePolicy:
         def literal(node):
             return node.value if isinstance(node, ast.Constant) and type(node.value) is str else None
         for node in ast.walk(tree):
+            if self.binary_resources and isinstance(node, ast.DictComp):
+                anchor = self._binary_read(node, qualified, literal)
+                if anchor is not None:
+                    allowed.add(id(anchor))
+                    references.update(id(part) for part in ast.walk(anchor.func))
             if not isinstance(node, ast.Call):
                 continue
             name = qualified(node.func)
@@ -146,7 +212,7 @@ def resource_files(graph, provenance):
     from shimify.provenance import BundleError
 
     files, resources, versions, total = {}, [], [], 0
-    for resource in graph.resource_policy.resources:
+    for resource in (*graph.resource_policy.resources, *graph.resource_policy.binary_resources):
         module = graph.modules.get(resource.package)
         if module is None or module.kind != 'source' or not module.is_package:
             raise BundleError('SHIM118: Resources require an included ordinary source package.')
@@ -168,17 +234,22 @@ def resource_files(graph, provenance):
             data = stream.read(1_048_577)
         if not valid_path() or len(data) > 1_048_576:
             raise BundleError('SHIM118: Resource path changed or exceeds the 1 MiB limit.')
-        try:
-            data.decode('utf-8')
-        except UnicodeDecodeError:
-            raise BundleError('SHIM118: Resource must contain UTF-8 text.') from None
+        digest = hashlib.sha256(data).hexdigest()
+        if isinstance(resource, BinaryResource):
+            if digest != resource.sha256:
+                raise BundleError(f'SHIM118: Resource digest differs for {resource.package}:{resource.path}.')
+        else:
+            try:
+                data.decode('utf-8')
+            except UnicodeDecodeError:
+                raise BundleError('SHIM118: Resource must contain UTF-8 text.') from None
         total += len(data)
         if total > 8_388_608:
-            raise BundleError('SHIM118: Text resources exceed the 8 MiB total limit.')
+            raise BundleError('SHIM118: Resources exceed the 8 MiB total limit.')
         output = '_sources/' + resource.package.replace('.', '/') + '/' + resource.path
         files[output] = data
         resources.append({'package': resource.package, 'path': resource.path, 'output': output,
-                          'distribution': owner, 'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data)})
+                          'distribution': owner, 'sha256': digest, 'size_bytes': len(data)})
     for name in graph.resource_policy.versions:
         matches = [item for item in provenance.distributions if distribution_key(item['name']) == distribution_key(name)]
         if len(matches) != 1:

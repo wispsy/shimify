@@ -1,7 +1,9 @@
-from importlib.machinery import EXTENSION_SUFFIXES
+from importlib.machinery import EXTENSION_SUFFIXES, FrozenImporter
 from pathlib import Path
+import sysconfig
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from shimify.analyzer import analyze
 
@@ -119,6 +121,18 @@ class SourceTreeTests(unittest.TestCase):
         self.assertEqual(graph.modules["json.nonexistent_child"].kind, "missing")
         self.assertEqual(graph.modules["sys.nonexistent_child"].kind, "missing")
         self.assertEqual(graph.modules["os.path"].kind, "stdlib")
+
+    def test_collections_abc_can_be_a_frozen_stdlib_alias(self):
+        # Simulate a CPython layout where the stdlib has no collections/abc.py.
+        with patch.object(sysconfig, "get_paths", return_value={"stdlib": str(self.root), "platstdlib": str(self.root)}):
+            with patch.object(FrozenImporter, "find_spec", return_value=object()) as frozen:
+                graph = self.graph("import collections.abc\nimport collections.unlisted\n")
+                self.assertEqual(graph.modules["collections.abc"].kind, "stdlib")
+                self.assertEqual(graph.modules["collections.unlisted"].kind, "missing")
+                frozen.assert_called_once_with("_collections_abc")
+            with patch.object(FrozenImporter, "find_spec", return_value=None):
+                graph = self.graph("import collections.abc\n")
+                self.assertEqual(graph.modules["collections.abc"].kind, "missing")
 
     def test_stdlib_precedes_ordinary_installed_packages(self):
         site = self.root / "site"

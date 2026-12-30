@@ -14,7 +14,7 @@ from shimify.analyzer import analyze
 from shimify.bundler import bundle
 from shimify.cli import main
 from shimify.provenance import BundleError
-from shimify.resources import ResourcePolicy, TextResource
+from shimify.resources import BinaryResource, ResourcePolicy, TextResource
 
 
 FIXTURE = Path(__file__).parent / 'fixtures/text_metrics'
@@ -126,6 +126,65 @@ class ResourceTests(unittest.TestCase):
         shutil.rmtree(self.source / 'synthetic_text_metrics-1.0.dist-info')
         with self.assertRaisesRegex(BundleError, 'source-owning distribution'):
             bundle(analyze(self.script, resource_policy=policy), self.output)
+
+    def test_pinned_binary_comprehension_copies_only_granted_bytes(self):
+        assets = self.source / 'text_metrics/static'
+        assets.mkdir()
+        runtime, live = b'runtime\x00', b'live\xff'
+        for name, content in [('runtime.js', runtime), ('live.js', live), ('unlisted.js', b'other')]:
+            (assets / name).write_bytes(content)
+        grants = [f'text_metrics:static/{name}:{hashlib.sha256(content).hexdigest()}'
+                  for name, content in [('runtime.js', runtime), ('live.js', live)]]
+        self.script.write_text(
+            'from importlib.resources import files\n'
+            'assets = {name: files("text_metrics").joinpath("static", name).read_bytes() '
+            'for name in ("runtime.js", "live.js")}\n'
+            'print(tuple(assets.values()))\n'
+        )
+
+        def build(output):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                status = main(['resources', str(self.script), '--binary-resource', grants[0],
+                               '--binary-resource', grants[1], '--output', str(output)])
+            return status, stderr.getvalue()
+
+        self.assertEqual(build(self.output), (0, ''))
+        manifest = json.loads((self.output / 'SHIMIFY-MANIFEST.json').read_bytes())
+        self.assertEqual(manifest['resource_policy']['version'], 2)
+        self.assertEqual([record['path'] for record in manifest['resources']], ['static/live.js', 'static/runtime.js'])
+        root = self.output / '_sources/text_metrics/static'
+        self.assertEqual((root / 'runtime.js').read_bytes(), runtime)
+        self.assertEqual((root / 'live.js').read_bytes(), live)
+        self.assertFalse((root / 'unlisted.js').exists())
+        (assets / 'live.js').write_bytes(b'live!')
+        rejected = self.root / 'rejected'
+        status, stderr = build(rejected)
+        self.assertEqual(status, 1)
+        self.assertIn('SHIM118: Resource digest differs', stderr)
+        self.assertFalse(rejected.exists())
+        shutil.rmtree(self.source)
+        self.assertEqual(self.run_bundle(self.output), "(b'runtime\\x00', b'live\\xff')\n")
+
+    def test_binary_access_rejects_other_paths_and_dynamic_iterables(self):
+        policy = ResourcePolicy(binary_resources=(BinaryResource('text_metrics', 'static/runtime.js', '0' * 64),))
+        prefix = 'from importlib.resources import files\n'
+        for path, iterable, extra in [
+            ('"static", name', '("runtime.js", "unlisted.js")', ''),
+            ('"static", name', 'names', ''),
+            ('"static", name', '("runtime.js",)', ' if name'),
+            ('"static", name + ".js"', '("runtime",)', ''),
+            ('"static/../static", name', '("runtime.js",)', ''),
+        ]:
+            self.script.write_text(prefix + '{name: files("text_metrics").joinpath(' + path +
+                                   ').read_bytes() for name in ' + iterable + extra + '}\n')
+            with self.subTest(path=path, iterable=iterable, extra=extra):
+                graph = analyze(self.script, resource_policy=policy)
+                self.assertIn('SHIM113', {item.code for item in graph.diagnostics})
+        for path in ['static/runtime.txt', 'static/../runtime.js', 'static/runtime.JS']:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                BinaryResource('text_metrics', path, '0' * 64)
+        with self.assertRaises(ValueError):
+            BinaryResource('text_metrics', 'static/runtime.js', '0' * 63)
 
     def test_resource_symlinks_are_never_copied(self):
         path = self.source / 'text_metrics/stopwords.txt'

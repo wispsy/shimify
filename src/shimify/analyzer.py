@@ -65,7 +65,7 @@ def _analyze(entry: Path, resolver: Resolver, initial: Module, resource_policy=N
         for index in range(1, len(initial.name.split("."))):
             include(".".join(initial.name.split(".")[:index]), initial.name, 0, "entry package initializer")
     if resource_policy is not None:
-        for resource in resource_policy.resources:
+        for resource in (*resource_policy.resources, *resource_policy.binary_resources):
             include(resource.package, initial.name, 0, "declared resource package")
     scanned: set[str] = set()
     trees = {}
