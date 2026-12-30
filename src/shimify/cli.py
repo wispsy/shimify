@@ -12,7 +12,7 @@ from shimify.extractor import extract
 from shimify.linker import link
 from shimify.provenance import BundleError
 from shimify.runtime import runtime_requirements
-from shimify.resources import ResourcePolicy, TextResource
+from shimify.resources import BinaryResource, ResourcePolicy, TextResource
 from shimify.symbols import analyze_symbols, parse_target
 from shimify.tracing import trace
 
@@ -31,10 +31,11 @@ def main(argv: list[str] | None = None) -> int:
     modules.add_argument("script", type=Path)
     modules.add_argument("--search-path", type=Path, action="append", default=[], help="Additional local source root (repeatable).")
     modules.add_argument("--output", type=Path, required=True, help="New directory outside the source roots.")
-    resources = commands.add_parser('resources', help='Bundle modules with explicitly declared text resources/version queries.')
+    resources = commands.add_parser('resources', help='Bundle modules with explicitly declared resources/version queries.')
     resources.add_argument('script', type=Path)
     resources.add_argument('--search-path', type=Path, action='append', default=[])
     resources.add_argument('--resource', action='append', default=[], help='PACKAGE:relative.txt (repeatable).')
+    resources.add_argument('--binary-resource', action='append', default=[], help='PACKAGE:relative.js:SHA256 (repeatable).')
     resources.add_argument('--distribution-version', action='append', default=[], help='Source-owning distribution name (repeatable).')
     resources.add_argument('--output', type=Path, required=True)
     symbols = commands.add_parser("symbols", help="Report a top-level symbol's lexical dependency closure.")
@@ -89,7 +90,13 @@ def main(argv: list[str] | None = None) -> int:
                 if not separator:
                     raise ValueError('Resources use PACKAGE:relative.txt declarations.')
                 declared.append(TextResource(package, path))
-            policy = ResourcePolicy(tuple(declared), tuple(args.distribution_version))
+            binary = []
+            for value in args.binary_resource:
+                parts = value.split(':')
+                if len(parts) != 3:
+                    raise ValueError('Binary resources use PACKAGE:relative.js:SHA256 declarations.')
+                binary.append(BinaryResource(*parts))
+            policy = ResourcePolicy(tuple(declared), tuple(args.distribution_version), tuple(binary))
         graph = analyze(args.script, search_paths=tuple(args.search_path), resource_policy=policy)
         if args.command == "trace":
             report = trace(graph, allow_execution=args.allow_execution, arguments=tuple(args.argument),
