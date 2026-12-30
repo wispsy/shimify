@@ -18,7 +18,7 @@ application imports and produce an auditable source directory containing the
 implementation needed by its supported import graph.
 
 Version 0.3 adds bounded cross-module callable and whole-class extraction,
-explicit package text resources and version queries, and opt-in runtime import
+explicit package resources and version queries, and opt-in runtime import
 evidence. Lexical reports, same-module extraction and unchanged-module bundles
 remain available. Native slicing and automatic resource discovery remain later work.
 
@@ -88,6 +88,12 @@ and available license/notice files. Missing declared third-party license files
 or an installation with no license text block output. Local application notices
 are copied when found in the included roots/package directories. Review the
 original licensing obligations before redistributing an artifact.
+
+For binary JavaScript assets, pass a separate
+`--binary-resource PACKAGE:relative.js:SHA256` for each exact path. The
+`resources` command accepts a dictionary comprehension over a literal tuple of
+filenames using `files("package").joinpath("static", name).read_bytes()`. It
+checks the bytes against the declared digests before writing the bundle.
 
 Recognized dynamic imports, package resources, runtime metadata, native
 extensions, namespace packages, wildcard imports, import-path mutations, and
